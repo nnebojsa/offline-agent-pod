@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `--include PATH` for `run`, `check` and `shell`: host files or directories
+  outside the repository, mounted read-only at `/mnt/include/NAME`. Paths
+  like `$HOME`, `/` or the repository itself are rejected, credential
+  directories (`~/.ssh`, `~/.gnupg`, ...) produce a warning.
+
 ### Changed
 
 - Clearer error when the selected repository is `general.repo_base` itself;

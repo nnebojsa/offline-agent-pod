@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .constants import INCLUDE_DIR
+
 
 class RepoError(Exception):
     pass
@@ -95,3 +97,44 @@ def inspect_repo(path: Path, home: Path, repo_base: Path | None) -> RepoInfo:
     for p in info.git_ro_paths:
         _check_mountable(p)
     return info
+
+
+@dataclass
+class Include:
+    """Host file or directory mounted read-only at INCLUDE_DIR/<name>."""
+    source: Path
+    target: str
+
+
+# Directories below $HOME that usually hold credentials
+SENSITIVE_HOME_DIRS = (".ssh", ".gnupg", ".kube", ".aws", ".docker", ".password-store",
+                       ".config/gcloud", ".config/containers", ".local/share/keyrings")
+
+
+def is_sensitive(path: Path, home: Path) -> bool:
+    home = home.resolve()
+    return any(path == home / d or home / d in path.parents for d in SENSITIVE_HOME_DIRS)
+
+
+def resolve_includes(args: list[str], cwd: Path, home: Path, repo: RepoInfo) -> list[Include]:
+    """Validate --include arguments; raises RepoError on the first problem."""
+    includes: list[Include] = []
+    names: set[str] = set()
+    home = home.resolve()
+    for arg in args:
+        raw = Path(os.path.expanduser(arg))
+        path = (raw if raw.is_absolute() else cwd / raw).resolve()
+        if not path.exists():
+            raise RepoError(f"--include: not found: {path}")
+        if path in (Path("/"), home) or path in home.parents or len(path.parts) < 3:
+            raise RepoError(f"--include: refusing to mount {path}: choose a file or a specific directory")
+        if path == repo.path or repo.path in path.parents:
+            raise RepoError(f"--include: {path} is inside the repository and already visible")
+        if path in repo.path.parents:
+            raise RepoError(f"--include: {path} contains the repository")
+        _check_mountable(path)
+        if path.name in names:
+            raise RepoError(f"--include: two entries named '{path.name}'; rename or copy one of them")
+        names.add(path.name)
+        includes.append(Include(source=path, target=f"{INCLUDE_DIR}/{path.name}"))
+    return includes

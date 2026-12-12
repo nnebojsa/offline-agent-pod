@@ -17,7 +17,7 @@ from .agents import Agent
 from .config import AgentSettings, Config, ModelProfile
 from .constants import AGENT_HOME, LABEL_REPO, LLM_URL, NAME_PREFIX
 from .podman import Runner, agent_run_cmd, build_cmd, llm_run_cmd, pod_create_cmd, pull_cmd, shell_run_cmd
-from .repo import RepoInfo
+from .repo import Include, RepoInfo
 
 
 class SessionError(Exception):
@@ -87,6 +87,11 @@ def print_report(report: postcheck.Report) -> None:
         output.hint("review them (git diff) before running tests, make or editor tasks on the host")
 
 
+def announce_includes(includes: list[Include]) -> None:
+    for inc in includes:
+        output.info(f"read-only: {inc.source} -> {inc.target}")
+
+
 def find_running(runner: Runner, repo: Path) -> list[str]:
     result = runner.run(["pod", "ps", "--filter", f"label={LABEL_REPO}={repo}", "--format", "{{.Name}}"])
     return [line for line in (result.stdout or "").splitlines() if line.strip()]
@@ -104,6 +109,7 @@ class AgentSession:
     runner: Runner
     relabel: bool
     extra_args: list[str] = field(default_factory=list)
+    includes: list[Include] = field(default_factory=list)
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
     root: Path = field(default_factory=runtime_root)
@@ -188,12 +194,13 @@ class AgentSession:
         try:
             self.config_dir = self._write_config(launch.files)
             self.start()
+            announce_includes(self.includes)
             output.info(f"starting {self.agent.name} in {self.repo.path} (mode {self.mode})")
             rc = self.runner.interactive(agent_run_cmd(
                 pod=self.pod, name=self.agent_name, image=self.settings.image, repo=self.repo,
                 config_dir=self.config_dir, volume=self.agent.volume_name(), env=env,
                 command=launch.command, container=self.cfg.container,
-                session=self.session_id, relabel=self.relabel,
+                session=self.session_id, relabel=self.relabel, includes=self.includes,
             ))
         finally:
             self.cleanup()
@@ -201,14 +208,17 @@ class AgentSession:
         return rc
 
 
-def run_shell(cfg: Config, repo: RepoInfo, runner: Runner, relabel: bool) -> int:
+def run_shell(cfg: Config, repo: RepoInfo, runner: Runner, relabel: bool,
+              includes: list[Include] | None = None) -> int:
+    includes = includes or []
     before = postcheck.snapshot(repo.path)
     protect_nested_git(repo, before)
     name = f"{NAME_PREFIX}-{slug(repo.name)}-{secrets.token_hex(3)}-shell"
+    announce_includes(includes)
     try:
         return runner.interactive(shell_run_cmd(
             name=name, image=cfg.container.base_image, repo=repo,
-            container=cfg.container, env=terminal_env(), relabel=relabel,
+            container=cfg.container, env=terminal_env(), relabel=relabel, includes=includes,
         ))
     finally:
         print_report(postcheck.compare(before, postcheck.snapshot(repo.path)))

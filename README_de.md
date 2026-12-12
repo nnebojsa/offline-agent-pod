@@ -24,6 +24,9 @@ Pod (--network none, nur Loopback)
 - Das Repository ist schreibbar eingebunden, sein `.git` nur lesbar (keine
   Hooks, keine Git-Konfiguration, keine Commits durch den Agenten). Worktrees
   und Submodule sind berücksichtigt.
+- Dateien oder Ordner außerhalb des Repositorys lassen sich mit
+  `--include PFAD` nur lesbar hinzufügen; im Container liegen sie unter
+  `/mnt/include/NAME`.
 - Umgebungsvariablen, Zugangsdaten und Home-Verzeichnis des Hosts gelangen
   nicht in den Container. Beide Container laufen mit schreibgeschütztem
   Root-Dateisystem, ohne Capabilities und als der Benutzer des Hosts
@@ -68,6 +71,7 @@ oap run mein-repo            # Repository unter repo_base
 oap run ~/src/anderes        # beliebiger Pfad
 oap run mein-repo --model coder30b --backend vulkan --mode manual
 oap run mein-repo -- --eine-agent-option
+oap run mein-repo --include /tmp/skeleton.txt   # nur lesbar unter /mnt/include/skeleton.txt
 oap shell mein-repo          # bash mit Python und pytest, ohne Modell, ohne Netz
 oap check mein-repo          # nur Voraussetzungen prüfen, startet nichts
 oap list                     # Modell- und Agent-Profile

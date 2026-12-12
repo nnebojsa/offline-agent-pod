@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from offline_agent_pod.repo import RepoError, inspect_repo, resolve_repo_path
+from offline_agent_pod.repo import RepoError, inspect_repo, is_sensitive, resolve_includes, resolve_repo_path
 
 
 def test_resolve_without_argument_uses_cwd(tmp_path):
@@ -116,3 +116,74 @@ def test_inspect_invalid_git_file(repo_base, home):
     (wt / ".git").write_text("garbage\n")
     with pytest.raises(RepoError, match="not a valid gitdir"):
         inspect_repo(wt, home, repo_base)
+
+
+# --include
+
+
+@pytest.fixture
+def info(repo, home, repo_base):
+    return inspect_repo(repo, home, repo_base)
+
+
+def test_include_file_and_directory(tmp_path, home, info):
+    (tmp_path / "skeleton.txt").write_text("x")
+    (tmp_path / "docs").mkdir()
+    result = resolve_includes([str(tmp_path / "skeleton.txt"), "docs"], tmp_path, home, info)
+    assert [(i.source, i.target) for i in result] == [
+        (tmp_path / "skeleton.txt", "/mnt/include/skeleton.txt"),
+        (tmp_path / "docs", "/mnt/include/docs"),
+    ]
+
+
+def test_include_expands_home(home, info, monkeypatch):
+    monkeypatch.setenv("HOME", str(home))
+    (home / "notes").mkdir()
+    assert resolve_includes(["~/notes"], Path("/"), home, info)[0].source == home / "notes"
+
+
+@pytest.mark.parametrize("arg, message", [
+    ("missing.txt", "not found"),
+    ("/", "refusing to mount"),
+])
+def test_include_rejects(tmp_path, home, info, arg, message):
+    with pytest.raises(RepoError, match=message):
+        resolve_includes([arg], tmp_path, home, info)
+
+
+def test_include_rejects_home_and_parents(home, info):
+    for path in (home, home.parent):
+        with pytest.raises(RepoError, match="refusing to mount"):
+            resolve_includes([str(path)], home, home, info)
+
+
+def test_include_rejects_repository_paths(home, info, repo_base):
+    with pytest.raises(RepoError, match="already visible"):
+        resolve_includes([str(info.path / "main.py")], home, home, info)
+    with pytest.raises(RepoError, match="already visible"):
+        resolve_includes([str(info.path)], home, home, info)
+    (repo_base / "other").mkdir()
+    with pytest.raises(RepoError, match="contains the repository"):
+        resolve_includes([str(repo_base)], home, home, info)
+
+
+def test_include_rejects_duplicate_names(tmp_path, home, info):
+    for d in ("a", "b"):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "spec.md").write_text(d)
+    with pytest.raises(RepoError, match="two entries named 'spec.md'"):
+        resolve_includes(["a/spec.md", "b/spec.md"], tmp_path, home, info)
+
+
+def test_include_rejects_colon(tmp_path, home, info):
+    (tmp_path / "a:b").write_text("x")
+    with pytest.raises(RepoError, match="contains ':'"):
+        resolve_includes(["a:b"], tmp_path, home, info)
+
+
+def test_is_sensitive(home):
+    assert is_sensitive(home / ".ssh", home)
+    assert is_sensitive(home / ".ssh" / "id_ed25519", home)
+    assert is_sensitive(home / ".config" / "gcloud" / "x", home)
+    assert not is_sensitive(home / "docs", home)
+    assert not is_sensitive(home / ".sshx", home)

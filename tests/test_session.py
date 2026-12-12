@@ -203,3 +203,19 @@ def test_build_images_stops_on_failure(cfg, runner, tmp_path):
 
 def test_runner_mock_shape(runner):
     assert isinstance(runner, MagicMock)
+
+
+def test_includes_are_mounted_and_announced(cfg, info, runner, tmp_path, capsys):
+    from offline_agent_pod.repo import Include
+    runner.run.side_effect = FakePodman()
+    inc = Include(tmp_path / "skeleton.txt", "/mnt/include/skeleton.txt")
+    make_session(cfg, info, runner, tmp_path, includes=[inc]).run()
+    assert f"{inc.source}:{inc.target}:ro" in runner.interactive.call_args.args[0]
+    assert f"read-only: {inc.source} -> {inc.target}" in capsys.readouterr().out
+
+
+def test_run_shell_with_includes(cfg, info, runner, tmp_path):
+    from offline_agent_pod.repo import Include
+    inc = Include(tmp_path / "x", "/mnt/include/x")
+    session.run_shell(cfg, info, runner, relabel=False, includes=[inc])
+    assert f"{inc.source}:{inc.target}:ro" in runner.interactive.call_args.args[0]

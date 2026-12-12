@@ -16,10 +16,11 @@ from .agents import get_agent
 from .config import BACKENDS, BUILTIN_AGENTS, Config, ConfigError, default_config_path, load_config, select_agent, select_model
 from .podman import Runner
 from .preflight import Check, HostPaths, Identity, checks_for_run, checks_for_shell, has_errors
-from .repo import RepoError, RepoInfo, inspect_repo, resolve_repo_path
+from .repo import Include, RepoError, RepoInfo, inspect_repo, is_sensitive, resolve_includes, resolve_repo_path
 from .session import AgentSession, SessionError, build_images, run_shell
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+INCLUDE_HELP = "host file or directory to mount read-only at /mnt/include/NAME (repeatable)"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -48,11 +49,13 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--agent", help="agent profile (default: general.agent)")
         p.add_argument("--model", help="model profile (default: general.model)")
         p.add_argument("--backend", choices=BACKENDS, help="LLM backend (default: general.backend)")
+        p.add_argument("--include", action="append", default=[], metavar="PATH", help=INCLUDE_HELP)
         if name == "run":
             p.add_argument("--mode", help="permission mode of the agent (default: from the agent profile)")
 
     p = sub.add_parser("shell", help="bash in the base image with the repository, no LLM, no network")
     p.add_argument("repo", nargs="?", help="repository name below repo_base or a path (default: current directory)")
+    p.add_argument("--include", action="append", default=[], metavar="PATH", help=INCLUDE_HELP)
 
     sub.add_parser("list", help="show model and agent profiles")
     sub.add_parser("version", help="show the version")
@@ -83,6 +86,17 @@ def _identity() -> Identity:
 
 def _repo(cfg: Config, arg: str | None, cwd: Path, home: Path) -> RepoInfo:
     return inspect_repo(resolve_repo_path(arg, cfg.repo_base, cwd), home, cfg.repo_base)
+
+
+def include_checks(includes: list[Include], home: Path) -> list[Check]:
+    checks = []
+    for inc in includes:
+        if is_sensitive(inc.source, home):
+            checks.append(Check("warn", f"--include {inc.source} looks like a credential directory",
+                                ["the agent can read it; include only what the task needs"]))
+        else:
+            checks.append(Check("ok", f"include {inc.source} -> {inc.target}"))
+    return checks
 
 
 def _exit_on_signal(signum: int, _frame: object) -> None:
@@ -125,11 +139,13 @@ class App:
         model = select_model(cfg, args.model)
         backend = args.backend or cfg.backend
         repo = _repo(cfg, args.repo, self.cwd, self.home)
+        includes = resolve_includes(args.include, self.cwd, self.home, repo)
         checks = checks_for_run(cfg, self.runner, self.identity, settings, model, backend, self.paths)
-        return settings, model, backend, repo, checks
+        checks += include_checks(includes, self.home)
+        return settings, model, backend, repo, includes, checks
 
     def cmd_check(self, args: argparse.Namespace, cfg: Config) -> int:
-        settings, model, backend, repo, checks = self._prepare(args, cfg)
+        settings, model, backend, repo, _includes, checks = self._prepare(args, cfg)
         output.info(f"repository {repo.path}, agent {settings.name}, model {model.name}, backend {backend}")
         print_checks(checks, verbose=True)
         if has_errors(checks):
@@ -138,7 +154,7 @@ class App:
         return 0
 
     def cmd_run(self, args: argparse.Namespace, cfg: Config, agent_args: list[str]) -> int:
-        settings, model, backend, repo, checks = self._prepare(args, cfg)
+        settings, model, backend, repo, includes, checks = self._prepare(args, cfg)
         modes = BUILTIN_AGENTS[settings.name]["modes"]
         mode = args.mode or settings.permission_mode
         if mode not in modes:
@@ -154,7 +170,7 @@ class App:
             cfg=cfg, repo=repo, agent=get_agent(settings.name), settings=settings, model=model,
             backend=backend, mode=mode, runner=self.runner,
             relabel=host.relabel_mounts(cfg.selinux_relabel, self.paths.selinux),
-            extra_args=agent_args,
+            extra_args=agent_args, includes=includes,
         )
         for sig in (signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, _exit_on_signal)
@@ -162,14 +178,16 @@ class App:
 
     def cmd_shell(self, args: argparse.Namespace, cfg: Config) -> int:
         repo = _repo(cfg, args.repo, self.cwd, self.home)
+        includes = resolve_includes(args.include, self.cwd, self.home, repo)
         if not self.isatty():
             output.error("oap shell needs an interactive terminal")
             return 1
-        checks = checks_for_shell(cfg, self.runner, self.identity, self.paths)
+        checks = checks_for_shell(cfg, self.runner, self.identity, self.paths) + include_checks(includes, self.home)
         print_checks(checks, verbose=False)
         if has_errors(checks):
             return 1
-        return run_shell(cfg, repo, self.runner, host.relabel_mounts(cfg.selinux_relabel, self.paths.selinux))
+        return run_shell(cfg, repo, self.runner, host.relabel_mounts(cfg.selinux_relabel, self.paths.selinux),
+                         includes)
 
     def cmd_list(self, cfg: Config) -> int:
         print(f"configuration: {cfg.source or 'built-in defaults (no file)'}")

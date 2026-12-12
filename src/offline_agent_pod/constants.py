@@ -13,6 +13,7 @@ MODEL_PATH = "/models/model.gguf"
 TEMPLATE_PATH = "/models/template.jinja"
 AGENT_CONFIG_DIR = "/opt/oap"
 AGENT_HOME = "/home/agent"
+INCLUDE_DIR = "/mnt/include"
 
 LABEL_REPO = "io.offline-agent-pod.repo"
 LABEL_SESSION = "io.offline-agent-pod.session"

@@ -161,3 +161,34 @@ def test_build_selects_agents_and_backends(app, conf):
 def test_main_uses_sys_argv(monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["oap", "version"])
     assert cli.main() == 0
+
+
+def test_run_passes_includes(app, conf, tmp_path):
+    (tmp_path / "skeleton.txt").write_text("x")
+    with patch("offline_agent_pod.cli.AgentSession") as session_cls, patch("offline_agent_pod.cli.signal.signal"):
+        session_cls.return_value.run.return_value = 0
+        assert app.main(["--config", str(conf), "run", "--include", str(tmp_path / "skeleton.txt")]) == 0
+    includes = session_cls.call_args.kwargs["includes"]
+    assert [i.target for i in includes] == ["/mnt/include/skeleton.txt"]
+
+
+def test_check_lists_includes_and_warns_on_credentials(app, conf, home, capsys):
+    (home / ".ssh").mkdir()
+    (home / "docs").mkdir()
+    assert app.main(["--config", str(conf), "check", "--include", str(home / "docs"),
+                     "--include", str(home / ".ssh")]) == 0
+    out = capsys.readouterr().out
+    assert f"include {home / 'docs'} -> /mnt/include/docs" in out
+    assert "looks like a credential directory" in out
+
+
+def test_include_error_is_reported(app, conf, capsys):
+    assert app.main(["--config", str(conf), "run", "--include", "/nope/missing"]) == 1
+    assert "--include: not found" in capsys.readouterr().err
+
+
+def test_shell_passes_includes(app, conf, tmp_path):
+    (tmp_path / "spec.md").write_text("x")
+    with patch("offline_agent_pod.cli.run_shell", return_value=0) as shell:
+        assert app.main(["--config", str(conf), "shell", "--include", str(tmp_path / "spec.md")]) == 0
+    assert shell.call_args.args[4][0].target == "/mnt/include/spec.md"

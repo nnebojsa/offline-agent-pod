@@ -15,7 +15,7 @@ from .constants import (
     AGENT_CONFIG_DIR, AGENT_HOME, LABEL_REPO, LABEL_ROLE, LABEL_SESSION,
     LLM_HOST, LLM_PORT, MODEL_PATH, TEMPLATE_PATH,
 )
-from .repo import RepoInfo
+from .repo import Include, RepoInfo
 
 HARDENING = ["--read-only", "--cap-drop", "all", "--security-opt", "no-new-privileges"]
 
@@ -140,6 +140,13 @@ def _repo_mounts(repo: RepoInfo, relabel: bool) -> list[str]:
     return args
 
 
+def _include_mounts(includes: list[Include], relabel: bool) -> list[str]:
+    args: list[str] = []
+    for inc in includes:
+        args += volume_arg(inc.source, inc.target, ["ro"], relabel)
+    return args
+
+
 def _env_args(env: dict[str, str]) -> list[str]:
     args: list[str] = []
     for key, value in env.items():
@@ -149,7 +156,8 @@ def _env_args(env: dict[str, str]) -> list[str]:
 
 def agent_run_cmd(*, pod: str, name: str, image: str, repo: RepoInfo, config_dir: Path,
                   volume: str, env: dict[str, str], command: list[str],
-                  container: ContainerSettings, session: str, relabel: bool) -> list[str]:
+                  container: ContainerSettings, session: str, relabel: bool,
+                  includes: list[Include] | None = None) -> list[str]:
     return [
         "run", "--rm", "-it", "--init", "--pod", pod, "--name", name, "--tz", "local",
         *labels(repo.path, session, "agent"),
@@ -158,6 +166,7 @@ def agent_run_cmd(*, pod: str, name: str, image: str, repo: RepoInfo, config_dir
         "-v", f"{volume}:{AGENT_HOME}:U",
         *_repo_mounts(repo, relabel),
         *volume_arg(config_dir, AGENT_CONFIG_DIR, ["ro"], relabel),
+        *_include_mounts(includes or [], relabel),
         "-w", str(repo.path),
         *_env_args(env),
         image, *command,
@@ -165,7 +174,7 @@ def agent_run_cmd(*, pod: str, name: str, image: str, repo: RepoInfo, config_dir
 
 
 def shell_run_cmd(*, name: str, image: str, repo: RepoInfo, container: ContainerSettings,
-                  env: dict[str, str], relabel: bool) -> list[str]:
+                  env: dict[str, str], relabel: bool, includes: list[Include] | None = None) -> list[str]:
     # Plain container without LLM: for running tests by hand.
     return [
         "run", "--rm", "-it", "--init", "--name", name, "--tz", "local",
@@ -175,6 +184,7 @@ def shell_run_cmd(*, name: str, image: str, repo: RepoInfo, container: Container
         *_limits(container),
         "--tmpfs", f"{AGENT_HOME}:rw,mode=1777",
         *_repo_mounts(repo, relabel),
+        *_include_mounts(includes or [], relabel),
         "-w", str(repo.path),
         *_env_args(env),
         image, "bash",

@@ -164,3 +164,16 @@ def test_runner_is_mockable():
     mock = MagicMock(spec=podman.Runner)
     mock.run(["x"])
     mock.run.assert_called_once_with(["x"])
+
+
+def test_include_mounts_for_agent_and_shell(repo_info):
+    from offline_agent_pod.repo import Include
+    includes = [Include(Path("/tmp/s.txt"), "/mnt/include/s.txt")]
+    agent = podman.agent_run_cmd(
+        pod="p", name="n", image="i", repo=repo_info, config_dir=Path("/c"), volume="v", env={},
+        command=["a"], container=ContainerSettings(), session="s", relabel=True, includes=includes)
+    shell = podman.shell_run_cmd(name="sh", image="b", repo=repo_info, container=ContainerSettings(),
+                                 env={}, relabel=False, includes=includes)
+    assert "/tmp/s.txt:/mnt/include/s.txt:ro,z" in values(agent, "-v")
+    assert "/tmp/s.txt:/mnt/include/s.txt:ro" in values(shell, "-v")
+    assert agent.index("/tmp/s.txt:/mnt/include/s.txt:ro,z") < agent.index("i")

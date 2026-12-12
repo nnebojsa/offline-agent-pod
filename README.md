@@ -23,6 +23,8 @@ pod (--network none, loopback only)
 - The pod has no network: no internet, no LAN, no host services.
 - The repository is mounted writable, its `.git` read-only (no hooks, no git
   config, no commits by the agent). Worktrees and submodules are covered.
+- Files or directories outside the repository can be added read-only with
+  `--include PATH`; they appear at `/mnt/include/NAME` in the container.
 - No environment variables, credentials or home directory of the host are
   passed in. Both containers run with a read-only root file system, without
   capabilities and as the host user (rootless, `keep-id`).
@@ -65,6 +67,7 @@ oap run my-repo              # repository below repo_base
 oap run ~/src/other          # any path
 oap run my-repo --model coder30b --backend vulkan --mode manual
 oap run my-repo -- --some-agent-option
+oap run my-repo --include /tmp/skeleton.txt   # read-only at /mnt/include/skeleton.txt
 oap shell my-repo            # bash with Python and pytest, no LLM, no network
 oap check my-repo            # prerequisites only, starts nothing
 oap list                     # model and agent profiles
