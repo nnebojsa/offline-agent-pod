@@ -1,8 +1,9 @@
 import json
+from pathlib import Path
 
 import pytest
 
-from offline_agent_pod.agents import AGENTS, LittleCoder, get_agent
+from offline_agent_pod.agents import AGENTS, LittleCoder, OpenCode, get_agent
 from offline_agent_pod.config import AgentSettings, ModelProfile
 from offline_agent_pod.constants import AGENT_CONFIG_DIR, LLM_URL
 
@@ -19,7 +20,8 @@ def settings():
 
 
 def test_registry():
-    assert set(AGENTS) == {"little-coder"}
+    assert set(AGENTS) == {"little-coder", "opencode"}
+    assert isinstance(get_agent("opencode"), OpenCode)
     assert isinstance(get_agent("little-coder"), LittleCoder)
     with pytest.raises(KeyError, match="no agent profile"):
         get_agent("other")
@@ -58,3 +60,44 @@ def test_build_args_and_volume(settings):
     agent = LittleCoder()
     assert agent.build_args(settings) == {"LITTLE_CODER_VERSION": "1.0.0"}
     assert agent.volume_name() == "oap-little-coder-home"
+
+
+# OpenCode
+
+
+def test_opencode_config_matches_model(model):
+    data = json.loads(OpenCode().config_json(model, "auto"))
+    assert data["model"] == "llamacpp/qwen-x"
+    assert data["update"] == "disable"
+    provider = data["providers"]["llamacpp"]
+    assert provider["package"] == "@opencode/ai/providers/openai-compatible"
+    assert provider["settings"] == {"baseURL": f"{LLM_URL}/v1", "apiKey": "noop"}
+    assert provider["models"]["qwen-x"]["limit"] == {"context": 32768, "output": 4096}
+
+
+@pytest.mark.parametrize("mode, effects", [
+    ("auto", [("*", "allow")]),
+    ("manual", [("edit", "ask"), ("shell", "ask")]),
+])
+def test_opencode_permissions(model, mode, effects):
+    rules = json.loads(OpenCode().config_json(model, mode))["permissions"]
+    assert [(r["action"], r["effect"]) for r in rules] == effects
+
+
+def test_opencode_launch(model):
+    settings = AgentSettings(name="opencode", image="img", version="2.0.0", extra_args=["--x"])
+    launch = OpenCode().launch(model, settings, "manual", ["--y"])
+    assert set(launch.files) == {"opencode.json"}
+    assert launch.command == ["oap-opencode", "--standalone", "--x", "--y"]
+    for key in ("OPENCODE_DISABLE_MODELS_FETCH", "OPENCODE_DISABLE_AUTOUPDATE",
+                "OPENCODE_DISABLE_LSP_DOWNLOAD", "OPENCODE_DISABLE_DEFAULT_PLUGINS"):
+        assert launch.env[key] == "1"
+    assert launch.env["OPENCODE_MODELS_PATH"] == "/home/agent/.cache/opencode/models.json"
+    assert OpenCode().build_args(settings) == {"OPENCODE_VERSION": "2.0.0"}
+    assert OpenCode().volume_name() == "oap-opencode-home"
+
+
+def test_every_agent_has_a_containerfile():
+    root = Path(__file__).resolve().parents[1] / "containers"
+    for agent in AGENTS.values():
+        assert (root / agent.context_dir / "Containerfile").is_file(), agent.name

@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Agent profile `opencode` (OpenCode v2, `@opencode/cli`): generated
+  configuration with the local llama.cpp provider, model catalog stored in
+  the image, network features disabled, permission modes `auto` and `manual`.
 - `oap logs [REPO]` follows the llama-server log of a running session
   (`--no-follow`, `--tail N`).
 - `--include PATH` for `run`, `check` and `shell`: host files or directories

@@ -131,9 +131,13 @@ args = [
 #   image            name of the locally built agent image
 #   version          agent version installed by "oap build" ("latest" or e.g. "1.2.3")
 #   permission_mode  little-coder: "auto" (default), "manual", "accept-all"
-#   bash_allow       little-coder: extra allowed command prefixes,
+#                    opencode:     "auto" (default, everything allowed),
+#                                  "manual" (asks before edits and shell commands)
+#   bash_allow       little-coder only: extra allowed command prefixes,
 #                    comma separated, e.g. "pytest ,python -m pytest "
 #   extra_args       additional arguments for the agent command
+#
+# Build only the agents in use: oap build --agent NAME, or oap build --all.
 # ---------------------------------------------------------------------------
 
 [agents.little-coder]
@@ -141,4 +145,10 @@ image = "localhost/offline-agent-pod/little-coder:latest"
 version = "latest"
 permission_mode = "auto"
 bash_allow = ""
+extra_args = []
+
+[agents.opencode]
+image = "localhost/offline-agent-pod/opencode:latest"
+version = "latest"
+permission_mode = "auto"
 extra_args = []

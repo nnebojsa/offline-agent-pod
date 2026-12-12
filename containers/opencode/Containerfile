@@ -1,0 +1,37 @@
+# OpenCode v2 (https://opencode.ai, npm package @opencode/cli) on the base image.
+#
+# Build arguments:
+#   BASE_IMAGE        base image built from containers/base
+#   OPENCODE_VERSION  npm version, "latest" or e.g. "2.0.0"
+#   MODELS_DEV_URL    model catalog stored in the image; OpenCode reads it
+#                     instead of fetching it at runtime (the pod has no network)
+
+ARG BASE_IMAGE=localhost/offline-agent-pod/base:latest
+FROM ${BASE_IMAGE}
+
+ARG OPENCODE_VERSION=latest
+ARG MODELS_DEV_URL=https://models.dev/api.json
+
+LABEL io.offline-agent-pod.image="opencode"
+
+RUN npm install -g --cache /tmp/npm-cache "@opencode/cli@${OPENCODE_VERSION}" \
+ && rm -rf /tmp/npm-cache \
+ && HOME=/tmp/opencode-home opencode --version \
+ && rm -rf /tmp/opencode-home
+
+# An empty catalog is enough for the local provider if the download fails
+RUN mkdir -p /opt/opencode \
+ && (python3 -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" \
+        "${MODELS_DEV_URL}" /opt/opencode/models.json \
+     || echo '{}' > /opt/opencode/models.json)
+
+COPY oap-opencode /usr/local/bin/oap-opencode
+RUN chmod 0755 /usr/local/bin/oap-opencode
+
+ENV OPENCODE_DISABLE_MODELS_FETCH=1 \
+    OPENCODE_DISABLE_AUTOUPDATE=1 \
+    OPENCODE_DISABLE_LSP_DOWNLOAD=1 \
+    OPENCODE_DISABLE_DEFAULT_PLUGINS=1 \
+    OPENCODE_DISABLE_SHARE=1
+
+CMD ["oap-opencode", "--standalone"]

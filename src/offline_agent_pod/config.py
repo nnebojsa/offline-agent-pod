@@ -25,6 +25,10 @@ BUILTIN_AGENTS: dict[str, dict[str, Any]] = {
         "modes": ("auto", "manual", "accept-all"),
         "default_mode": "auto",
     },
+    "opencode": {
+        "modes": ("auto", "manual"),
+        "default_mode": "auto",
+    },
 }
 
 _ALIAS_RE = re.compile(r"^[A-Za-z0-9._:-]+$")

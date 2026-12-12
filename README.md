@@ -74,8 +74,12 @@ oap check my-repo            # prerequisites only, starts nothing
 oap list                     # model and agent profiles
 ```
 
-Agents: `little-coder` (more to follow). Permission modes of little-coder:
-`auto` (default), `manual`, `accept-all`.
+Agents (`--agent NAME`, build with `oap build --agent NAME` or `--all`):
+
+| Agent | Permission modes (`--mode`) |
+|---|---|
+| `little-coder` | `auto` (default), `manual`, `accept-all` |
+| `opencode` | `auto` (default, everything allowed), `manual` (asks before edits and shell commands) |
 
 ## Configuration
 

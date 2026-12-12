@@ -78,8 +78,12 @@ oap check mein-repo          # nur Voraussetzungen prüfen, startet nichts
 oap list                     # Modell- und Agent-Profile
 ```
 
-Agenten: `little-coder` (weitere folgen). Rückfrage-Modi von little-coder:
-`auto` (Standard), `manual`, `accept-all`.
+Agenten (`--agent NAME`, bauen mit `oap build --agent NAME` oder `--all`):
+
+| Agent | Rückfrage-Modi (`--mode`) |
+|---|---|
+| `little-coder` | `auto` (Standard), `manual`, `accept-all` |
+| `opencode` | `auto` (Standard, alles erlaubt), `manual` (Rückfrage vor Änderungen und Shell-Befehlen) |
 
 ## Konfiguration
 

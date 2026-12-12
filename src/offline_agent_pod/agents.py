@@ -84,7 +84,64 @@ class LittleCoder(Agent):
         return AgentLaunch(files={"models.json": self.models_json(model)}, env=env, command=command)
 
 
-AGENTS: dict[str, Agent] = {a.name: a for a in (LittleCoder(),)}
+class OpenCode(Agent):
+    """OpenCode v2 (npm package @opencode/cli).
+
+    The generated file is installed as global configuration by the image's
+    wrapper (oap-opencode); --standalone keeps the server in this process
+    tree so it sees the environment below.
+    """
+
+    name = "opencode"
+    context_dir = "opencode"
+    version_build_arg = "OPENCODE_VERSION"
+
+    PERMISSIONS = {
+        "auto": [{"action": "*", "resource": "*", "effect": "allow"}],
+        "manual": [
+            {"action": "edit", "resource": "*", "effect": "ask"},
+            {"action": "shell", "resource": "*", "effect": "ask"},
+        ],
+    }
+
+    def config_json(self, model: ModelProfile, mode: str) -> str:
+        data = {
+            "$schema": "https://opencode.ai/config.json",
+            "model": f"llamacpp/{model.alias}",
+            "update": "disable",
+            "providers": {
+                "llamacpp": {
+                    "name": "llama.cpp (local)",
+                    "package": "@opencode/ai/providers/openai-compatible",
+                    "settings": {"baseURL": f"{LLM_URL}/v1", "apiKey": "noop"},
+                    "models": {
+                        model.alias: {
+                            "name": f"{model.alias} (local, llama.cpp)",
+                            "limit": {"context": model.ctx, "output": model.max_tokens},
+                        }
+                    },
+                }
+            },
+            "permissions": self.PERMISSIONS[mode],
+        }
+        return json.dumps(data, indent=2) + "\n"
+
+    def launch(self, model: ModelProfile, settings: AgentSettings, mode: str,
+               extra_args: list[str]) -> AgentLaunch:
+        env = {
+            "HOME": AGENT_HOME,
+            "OPENCODE_DISABLE_MODELS_FETCH": "1",
+            "OPENCODE_MODELS_PATH": f"{AGENT_HOME}/.cache/opencode/models.json",
+            "OPENCODE_DISABLE_AUTOUPDATE": "1",
+            "OPENCODE_DISABLE_LSP_DOWNLOAD": "1",
+            "OPENCODE_DISABLE_DEFAULT_PLUGINS": "1",
+            "OPENCODE_DISABLE_SHARE": "1",
+        }
+        command = ["oap-opencode", "--standalone", *settings.extra_args, *extra_args]
+        return AgentLaunch(files={"opencode.json": self.config_json(model, mode)}, env=env, command=command)
+
+
+AGENTS: dict[str, Agent] = {a.name: a for a in (LittleCoder(), OpenCode())}
 
 
 def get_agent(name: str) -> Agent:
