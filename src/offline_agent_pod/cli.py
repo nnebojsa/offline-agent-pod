@@ -1,4 +1,4 @@
-"""Command line interface: oap init | build | run | shell | check | list | version."""
+"""Command line interface: oap init | build | run | shell | check | logs | list | version."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from .config import BACKENDS, BUILTIN_AGENTS, Config, ConfigError, default_confi
 from .podman import Runner
 from .preflight import Check, HostPaths, Identity, checks_for_run, checks_for_shell, has_errors
 from .repo import Include, RepoError, RepoInfo, inspect_repo, is_sensitive, resolve_includes, resolve_repo_path
-from .session import AgentSession, SessionError, build_images, run_shell
+from .session import AgentSession, SessionError, build_images, find_llm_containers, run_shell
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 INCLUDE_HELP = "host file or directory to mount read-only at /mnt/include/NAME (repeatable)"
@@ -56,6 +56,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("shell", help="bash in the base image with the repository, no LLM, no network")
     p.add_argument("repo", nargs="?", help="repository name below repo_base or a path (default: current directory)")
     p.add_argument("--include", action="append", default=[], metavar="PATH", help=INCLUDE_HELP)
+
+    p = sub.add_parser("logs", help="follow the llama-server log of a running session")
+    p.add_argument("repo", nargs="?", help="repository of the session (default: the only running session)")
+    p.add_argument("--no-follow", action="store_true", help="print the log and exit")
+    p.add_argument("--tail", type=int, metavar="N", help="show only the last N lines")
 
     sub.add_parser("list", help="show model and agent profiles")
     sub.add_parser("version", help="show the version")
@@ -189,6 +194,24 @@ class App:
         return run_shell(cfg, repo, self.runner, host.relabel_mounts(cfg.selinux_relabel, self.paths.selinux),
                          includes)
 
+    def cmd_logs(self, args: argparse.Namespace, cfg: Config) -> int:
+        repo = resolve_repo_path(args.repo, cfg.repo_base, self.cwd).resolve() if args.repo else None
+        names = find_llm_containers(self.runner, repo)
+        if not names:
+            output.error(f"no running session{f' for {repo}' if repo else ''}")
+            return 1
+        if len(names) > 1:
+            output.error("several sessions are running, name the repository: oap logs REPO")
+            for name in names:
+                output.hint(name)
+            return 1
+        cmd = ["logs"] + ([] if args.no_follow else ["-f"])
+        if args.tail is not None:
+            cmd += ["--tail", str(args.tail)]
+        rc = self.runner.interactive(cmd + [names[0]])
+        # Ctrl-C ends "podman logs -f" on purpose
+        return 0 if rc in (130, -signal.SIGINT) else rc
+
     def cmd_list(self, cfg: Config) -> int:
         print(f"configuration: {cfg.source or 'built-in defaults (no file)'}")
         print("models:")
@@ -220,6 +243,8 @@ class App:
             cfg = load_config(args.config)
             if args.command == "list":
                 return self.cmd_list(cfg)
+            if args.command == "logs":
+                return self.cmd_logs(args, cfg)
             if args.command == "build":
                 return self.cmd_build(args, cfg)
             if args.command == "check":

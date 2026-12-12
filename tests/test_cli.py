@@ -192,3 +192,51 @@ def test_shell_passes_includes(app, conf, tmp_path):
     with patch("offline_agent_pod.cli.run_shell", return_value=0) as shell:
         assert app.main(["--config", str(conf), "shell", "--include", str(tmp_path / "spec.md")]) == 0
     assert shell.call_args.args[4][0].target == "/mnt/include/spec.md"
+
+
+def logs_app(app, names: str):
+    def run(args, **_):
+        if args[0] == "ps":
+            return completed(out=names)
+        return completed()
+    app.runner.run.side_effect = run
+    return app
+
+
+def test_logs_follows_the_only_session(app, conf):
+    logs_app(app, "oap-project-abc-llm\n")
+    app.runner.interactive.return_value = 0
+    assert app.main(["--config", str(conf), "logs"]) == 0
+    app.runner.interactive.assert_called_once_with(["logs", "-f", "oap-project-abc-llm"])
+    ps_args = app.runner.run.call_args.args[0]
+    assert "label=io.offline-agent-pod.role=llm" in ps_args
+    assert not any(a.startswith("label=io.offline-agent-pod.repo=") for a in ps_args)
+
+
+def test_logs_for_repository_without_follow(app, conf, repo):
+    logs_app(app, "oap-project-abc-llm\n")
+    assert app.main(["--config", str(conf), "logs", "project", "--no-follow", "--tail", "50"]) == 0
+    app.runner.interactive.assert_called_once_with(["logs", "--tail", "50", "oap-project-abc-llm"])
+    assert f"label=io.offline-agent-pod.repo={repo.resolve()}" in app.runner.run.call_args.args[0]
+
+
+def test_logs_without_session(app, conf, capsys):
+    logs_app(app, "")
+    assert app.main(["--config", str(conf), "logs"]) == 1
+    assert "no running session" in capsys.readouterr().err
+    app.runner.interactive.assert_not_called()
+
+
+def test_logs_with_several_sessions(app, conf, capsys):
+    logs_app(app, "oap-a-1-llm\noap-b-2-llm\n")
+    assert app.main(["--config", str(conf), "logs"]) == 1
+    captured = capsys.readouterr()
+    assert "several sessions" in captured.err
+    assert "oap-a-1-llm" in captured.out and "oap-b-2-llm" in captured.out
+
+
+@pytest.mark.parametrize("rc, expected", [(130, 0), (-2, 0), (125, 125)])
+def test_logs_ctrl_c_is_not_an_error(app, conf, rc, expected):
+    logs_app(app, "oap-project-abc-llm\n")
+    app.runner.interactive.return_value = rc
+    assert app.main(["--config", str(conf), "logs"]) == expected

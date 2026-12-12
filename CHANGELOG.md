@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `oap logs [REPO]` follows the llama-server log of a running session
+  (`--no-follow`, `--tail N`).
 - `--include PATH` for `run`, `check` and `shell`: host files or directories
   outside the repository, mounted read-only at `/mnt/include/NAME`. Paths
   like `$HOME`, `/` or the repository itself are rejected, credential

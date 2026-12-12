@@ -219,3 +219,11 @@ def test_run_shell_with_includes(cfg, info, runner, tmp_path):
     inc = Include(tmp_path / "x", "/mnt/include/x")
     session.run_shell(cfg, info, runner, relabel=False, includes=[inc])
     assert f"{inc.source}:{inc.target}:ro" in runner.interactive.call_args.args[0]
+
+
+def test_find_llm_containers(runner, tmp_path):
+    runner.run.return_value = completed(out="b-llm\n\na-llm\n")
+    assert session.find_llm_containers(runner, tmp_path) == ["a-llm", "b-llm"]
+    args = runner.run.call_args.args[0]
+    assert args[-2:] == ["--format", "{{.Names}}"]
+    assert f"label=io.offline-agent-pod.repo={tmp_path}" in args

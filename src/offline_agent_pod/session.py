@@ -15,7 +15,7 @@ from typing import Callable
 from . import output, postcheck
 from .agents import Agent
 from .config import AgentSettings, Config, ModelProfile
-from .constants import AGENT_HOME, LABEL_REPO, LLM_URL, NAME_PREFIX
+from .constants import AGENT_HOME, LABEL_REPO, LABEL_ROLE, LLM_URL, NAME_PREFIX
 from .podman import Runner, agent_run_cmd, build_cmd, llm_run_cmd, pod_create_cmd, pull_cmd, shell_run_cmd
 from .repo import Include, RepoInfo
 
@@ -95,6 +95,15 @@ def announce_includes(includes: list[Include]) -> None:
 def find_running(runner: Runner, repo: Path) -> list[str]:
     result = runner.run(["pod", "ps", "--filter", f"label={LABEL_REPO}={repo}", "--format", "{{.Name}}"])
     return [line for line in (result.stdout or "").splitlines() if line.strip()]
+
+
+def find_llm_containers(runner: Runner, repo: Path | None = None) -> list[str]:
+    """Names of running llama-server containers, optionally for one repository."""
+    args = ["ps", "--filter", f"label={LABEL_ROLE}=llm"]
+    if repo is not None:
+        args += ["--filter", f"label={LABEL_REPO}={repo}"]
+    result = runner.run(args + ["--format", "{{.Names}}"])
+    return sorted(line.strip() for line in (result.stdout or "").splitlines() if line.strip())
 
 
 @dataclass
