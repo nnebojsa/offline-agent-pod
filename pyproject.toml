@@ -1,0 +1,7 @@
+# Test configuration only; the tool runs from the checkout via ./oap
+# and needs nothing but the Python standard library (3.12+).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

@@ -1,0 +1,45 @@
+# Base image for all agent images: Python with pytest, git, Node.js.
+# Built by "oap build"; the build is the only step with network access.
+#
+# Build arguments:
+#   PYTHON_VERSION  Python of the container, should match the host (default 3.12)
+#   NODE_IMAGE      image Node.js is copied from (Debian bookworm based)
+#   PYTEST_VERSION  pytest version, empty = latest
+
+ARG PYTHON_VERSION=3.12
+ARG NODE_IMAGE=docker.io/library/node:22-bookworm-slim
+
+FROM ${NODE_IMAGE} AS node
+
+FROM docker.io/library/python:${PYTHON_VERSION}-slim-bookworm
+
+ARG PYTEST_VERSION=""
+
+LABEL io.offline-agent-pod.image="base"
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates git ripgrep vim-tiny make less procps \
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -s /usr/bin/vim.tiny /usr/local/bin/vim
+
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node --version && npm --version
+
+RUN pip install --no-cache-dir "pytest${PYTEST_VERSION:+==$PYTEST_VERSION}" \
+ && mkdir -p /home/agent /opt/oap \
+ && chmod 1777 /home/agent
+
+# GIT_OPTIONAL_LOCKS=0: git status works with the read-only .git mount
+ENV HOME=/home/agent \
+    LANG=C.UTF-8 \
+    EDITOR=vim \
+    GIT_OPTIONAL_LOCKS=0 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_INDEX=1
+
+WORKDIR /home/agent
+CMD ["bash"]

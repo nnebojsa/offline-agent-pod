@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Entry point; may be symlinked into a directory in PATH (e.g. ~/.local/bin/oap)."""
+
+import os
+import sys
+
+if sys.version_info < (3, 12):
+    sys.exit("ERROR: offline-agent-pod requires Python 3.12 or newer")
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "src"))
+
+from offline_agent_pod.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

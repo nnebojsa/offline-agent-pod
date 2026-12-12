@@ -1,0 +1,26 @@
+# little-coder (https://github.com/itayinbarr/little-coder) on the base image.
+#
+# Build arguments:
+#   BASE_IMAGE            base image built from containers/base
+#   LITTLE_CODER_VERSION  npm version, "latest" or e.g. "1.2.3"
+
+ARG BASE_IMAGE=localhost/offline-agent-pod/base:latest
+FROM ${BASE_IMAGE}
+
+ARG LITTLE_CODER_VERSION=latest
+
+LABEL io.offline-agent-pod.image="little-coder"
+
+# little-coder requires Node.js 22.19 or newer
+RUN node -e 'const [a, b] = process.versions.node.split(".").map(Number); \
+  if (a < 22 || (a === 22 && b < 19)) { console.error("Node.js >= 22.19 required"); process.exit(1); }'
+
+# The browser tool needs network access, which the pod does not have
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+
+RUN npm install -g --cache /tmp/npm-cache "little-coder@${LITTLE_CODER_VERSION}" \
+ && rm -rf /tmp/npm-cache
+
+ENV PI_SKIP_VERSION_CHECK=1
+
+CMD ["little-coder"]

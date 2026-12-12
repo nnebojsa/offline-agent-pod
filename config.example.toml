@@ -1,0 +1,144 @@
+# offline-agent-pod configuration
+#
+# Location: ~/.config/offline-agent-pod/config.toml
+#           (or $XDG_CONFIG_HOME/offline-agent-pod/config.toml, or --config PATH)
+# Create it with: oap init
+#
+# Every key is optional unless marked as required. Keys that are not listed
+# here are rejected, so a typo is reported instead of being ignored.
+# Relative paths are resolved against the directory of this file, "~" is
+# expanded to the home directory.
+
+[general]
+# Directory that contains the repositories. "oap run NAME" uses
+# REPO_BASE/NAME. A path (absolute, "./x", "~/x") is always accepted as well.
+# Only the selected repository is mounted, never the whole directory.
+repo_base = "~/repos"
+
+# Default agent (see [agents.*] below). Override per call with --agent.
+agent = "little-coder"
+
+# Default model profile (see [models.*] below). Override with --model.
+# May stay empty when exactly one profile is defined.
+model = "qwen35"
+
+# LLM backend: "cpu" or "vulkan". Override with --backend.
+# vulkan passes /dev/dri to the LLM container only (never to the agent) and
+# requires the user to be in the group owning the render device (often "render").
+backend = "cpu"
+
+# SELinux relabeling of bind mounts (":z"), needed on Fedora/RHEL:
+#   auto   - relabel when SELinux is enabled on the host
+#   always - always relabel
+#   never  - never relabel (containers may then be denied access)
+# Relabeling changes the SELinux label of the mounted repository and model
+# files on the host. $HOME, / and repo_base itself are never mounted.
+selinux_relabel = "auto"
+
+[llm]
+# llama.cpp server images. For reproducible setups pin a versioned tag
+# instead of the rolling "server" / "server-vulkan" tags.
+image_cpu = "ghcr.io/ggml-org/llama.cpp:server"
+image_vulkan = "ghcr.io/ggml-org/llama.cpp:server-vulkan"
+
+# CPU threads for generation (-t) and for prompt processing (-tb).
+# "auto" leaves the choice to llama-server (roughly the physical cores).
+threads = "auto"
+threads_batch = "auto"
+
+# Parallel slots (-np). With kv_unified = true the slots share one KV cache,
+# so side requests of the agent do not evict the main conversation.
+parallel = 2
+kv_unified = true
+
+# Flash attention (-fa): "on", "off" or "auto".
+flash_attn = "on"
+
+# Seconds llama-server waits for a request to finish (--timeout).
+request_timeout = 7200
+
+# Layers offloaded to the GPU with backend = "vulkan" (-ngl).
+# 0 keeps the weights on the CPU and uses the iGPU for prompt processing
+# only, which is usually the fastest option on integrated graphics.
+gpu_layers = 0
+
+# Seconds to wait for the model to be loaded before giving up.
+startup_timeout = 300
+
+# Additional llama-server arguments for every model.
+extra_args = []
+
+[container]
+# Image with Python, pytest, git and Node.js that all agent images build on.
+base_image = "localhost/offline-agent-pod/base:latest"
+
+# Python version inside the agent container (python:<version>-slim-bookworm).
+# Should match the version used on the host for the repositories.
+python_version = "3.12"
+
+# Source of Node.js for the agent images (Debian bookworm based).
+node_image = "docker.io/library/node:22-bookworm-slim"
+
+# Limits for the agent container. pids_limit = 0 disables the limit.
+# memory (e.g. "8g") and cpus (e.g. "3") are empty = no limit; both need
+# cgroup v2 delegation for the user (checked by "oap check").
+pids_limit = 1024
+memory = ""
+cpus = ""
+
+# ---------------------------------------------------------------------------
+# Model profiles. One table per profile: [models.NAME]
+#
+#   file          (required) model file on the host; any path, the file name
+#                 does not need to end in .gguf (e.g. an Ollama blob). Only
+#                 this single file is mounted, read-only.
+#   alias         model name in the API and in the agent configuration
+#                 (default: the profile name)
+#   ctx           context size in tokens (-c)
+#   min_ram_gib   RAM the profile needs; "oap check" and "oap run" warn below
+#   reasoning     true if the model has a thinking mode
+#   max_tokens    maximum length of one answer, passed to the agent
+#   chat_template optional Jinja chat template file (--chat-template-file)
+#   args          additional llama-server arguments, e.g. sampling
+# ---------------------------------------------------------------------------
+
+[models.qwen35]
+file = "~/models/Qwen3.5-9B-UD-Q4_K_XL.gguf"
+alias = "qwen3.5-9b"
+ctx = 49152
+min_ram_gib = 12
+reasoning = true
+max_tokens = 8192
+args = ["--temp", "0.6", "--top-p", "0.95", "--top-k", "20", "--min-p", "0"]
+
+[models.coder30b]
+# MoE without thinking mode; q8_0 KV cache halves the memory of the context.
+file = "~/models/Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf"
+alias = "qwen3-coder-30b"
+ctx = 32768
+min_ram_gib = 28
+reasoning = false
+max_tokens = 8192
+args = [
+  "-ctk", "q8_0", "-ctv", "q8_0",
+  "--temp", "0.7", "--top-p", "0.8", "--top-k", "20",
+  "--repeat-penalty", "1.05", "--min-p", "0",
+]
+
+# ---------------------------------------------------------------------------
+# Agents. Built-in defaults apply when a table is missing.
+#
+#   image            name of the locally built agent image
+#   version          agent version installed by "oap build" ("latest" or e.g. "1.2.3")
+#   permission_mode  little-coder: "auto" (default), "manual", "accept-all"
+#   bash_allow       little-coder: extra allowed command prefixes,
+#                    comma separated, e.g. "pytest ,python -m pytest "
+#   extra_args       additional arguments for the agent command
+# ---------------------------------------------------------------------------
+
+[agents.little-coder]
+image = "localhost/offline-agent-pod/little-coder:latest"
+version = "latest"
+permission_mode = "auto"
+bash_allow = ""
+extra_args = []

@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.1.0] - 2026-12-12
+
+### Added
+
+- `oap` command line tool (Python 3.12+, standard library only) with the
+  commands `init`, `build`, `run`, `shell`, `check`, `list` and `version`.
+- One Podman pod per session without network: llama-server container and
+  agent container share only the loopback interface.
+- Repository mounted writable at its host path, `.git` read-only, including
+  worktree git directories and existing submodule/embedded `.git` entries.
+- Model profiles in TOML (model file, alias, context, RAM, template, server
+  arguments); the agent configuration is generated from the profile.
+- Backends `cpu` and `vulkan` (`/dev/dri` for the LLM container only).
+- SELinux relabeling of mounts (`selinux_relabel`).
+- Agent profile `little-coder` with permission modes `auto`, `manual` and
+  `accept-all`.
+- Report after each session of changed files that the host may execute.
+- Container images: base (Python, pytest, git, Node.js) and little-coder.
