@@ -50,6 +50,13 @@ def test_inspect_refuses_broad_directories(home, repo_base, which):
         inspect_repo(target, home, repo_base)
 
 
+def test_inspect_explains_repo_base_mistake(home, repo):
+    with pytest.raises(RepoError, match="it is general.repo_base itself") as exc:
+        inspect_repo(repo, home, repo)
+    assert f'repo_base = "{repo.parent}"' in str(exc.value)
+    assert "oap run project" in str(exc.value)
+
+
 def test_inspect_requires_git(repo_base, home):
     plain = repo_base / "plain"
     plain.mkdir()

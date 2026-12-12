@@ -64,11 +64,15 @@ def inspect_repo(path: Path, home: Path, repo_base: Path | None) -> RepoInfo:
     if not path.is_dir():
         raise RepoError(f"repository directory not found: {path}")
     home = home.resolve()
-    forbidden = {Path("/"), home}
-    if repo_base is not None:
-        forbidden.add(repo_base.resolve())
-    if path in forbidden or path in home.parents or len(path.parts) < 3:
-        raise RepoError(f"refusing to mount {path}: choose a single repository directory")
+    if repo_base is not None and path == repo_base.resolve():
+        raise RepoError(
+            f"refusing to mount {path}: it is general.repo_base itself; "
+            "repo_base is the directory that contains the repositories, "
+            "e.g. repo_base = \"" + str(path.parent) + "\" and then: oap run " + path.name
+        )
+    if path in (Path("/"), home) or path in home.parents or len(path.parts) < 3:
+        raise RepoError(f"refusing to mount {path}: choose a single repository directory, "
+                        "not the home directory or a directory above it")
     _check_mountable(path)
 
     git = path / ".git"
