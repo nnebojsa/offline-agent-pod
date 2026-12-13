@@ -63,21 +63,24 @@ def volume_arg(src: str | Path, dst: str | Path, options: list[str], relabel: bo
     return ["-v", spec]
 
 
-def labels(repo: Path, session: str, role: str) -> list[str]:
-    return [
+def labels(repo: Path, session: str, role: str, meta: dict[str, str] | None = None) -> list[str]:
+    args = [
         "--label", f"{LABEL_REPO}={repo}",
         "--label", f"{LABEL_SESSION}={session}",
         "--label", f"{LABEL_ROLE}={role}",
     ]
+    for key, value in (meta or {}).items():
+        args += ["--label", f"{key}={value}"]
+    return args
 
 
-def pod_create_cmd(pod: str, repo: Path, session: str) -> list[str]:
+def pod_create_cmd(pod: str, repo: Path, session: str, meta: dict[str, str] | None = None) -> list[str]:
     # No network at all: the containers of the pod only share the loopback interface.
     return [
         "pod", "create", "--name", pod,
         "--network", "none",
         "--userns", "keep-id",
-        *labels(repo, session, "pod"),
+        *labels(repo, session, "pod", meta),
     ]
 
 
@@ -105,10 +108,11 @@ def llm_server_args(model: ModelProfile, llm: LlmSettings, backend: str) -> list
 
 
 def llm_run_cmd(*, pod: str, name: str, image: str, model: ModelProfile, llm: LlmSettings,
-                backend: str, repo: Path, session: str, relabel: bool) -> list[str]:
+                backend: str, repo: Path, session: str, relabel: bool,
+                meta: dict[str, str] | None = None) -> list[str]:
     cmd = [
         "run", "-d", "--pod", pod, "--name", name,
-        *labels(repo, session, "llm"),
+        *labels(repo, session, "llm", meta),
         *HARDENING,
         "-e", f"LLAMA_ARG_HOST={LLM_HOST}",
         "-e", f"LLAMA_ARG_PORT={LLM_PORT}",
@@ -157,10 +161,10 @@ def _env_args(env: dict[str, str]) -> list[str]:
 def agent_run_cmd(*, pod: str, name: str, image: str, repo: RepoInfo, config_dir: Path,
                   volume: str, env: dict[str, str], command: list[str],
                   container: ContainerSettings, session: str, relabel: bool,
-                  includes: list[Include] | None = None) -> list[str]:
+                  includes: list[Include] | None = None, meta: dict[str, str] | None = None) -> list[str]:
     return [
         "run", "--rm", "-it", "--init", "--pod", pod, "--name", name, "--tz", "local",
-        *labels(repo.path, session, "agent"),
+        *labels(repo.path, session, "agent", meta),
         *HARDENING,
         *_limits(container),
         "-v", f"{volume}:{AGENT_HOME}:U",

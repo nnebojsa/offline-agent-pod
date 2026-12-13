@@ -18,6 +18,10 @@ INCLUDE_DIR = "/mnt/include"
 LABEL_REPO = "io.offline-agent-pod.repo"
 LABEL_SESSION = "io.offline-agent-pod.session"
 LABEL_ROLE = "io.offline-agent-pod.role"
+LABEL_AGENT = "io.offline-agent-pod.agent"
+LABEL_MODEL = "io.offline-agent-pod.model"
+LABEL_BACKEND = "io.offline-agent-pod.backend"
+LABEL_MODE = "io.offline-agent-pod.mode"
 
 NAME_PREFIX = "oap"
 MIN_PODMAN_VERSION = (4, 4)

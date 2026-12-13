@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `oap status [REPO]` shows each running session: repository, agent and
+  mode, model profile and the model name served by llama-server, model file
+  and chat template on the host, backend, CPU and memory of both containers.
+  Sessions carry agent, model, backend and mode as labels for this.
 - Agent profile `opencode` (OpenCode v2, `@opencode/cli`): generated
   configuration with the local llama.cpp provider, model catalog stored in
   the image, network features disabled, permission modes `auto` and `manual`.

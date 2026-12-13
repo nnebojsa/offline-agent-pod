@@ -15,7 +15,10 @@ from typing import Callable
 from . import output, postcheck
 from .agents import Agent
 from .config import AgentSettings, Config, ModelProfile
-from .constants import AGENT_HOME, LABEL_REPO, LABEL_ROLE, LLM_URL, NAME_PREFIX
+from .constants import (
+    AGENT_HOME, LABEL_AGENT, LABEL_BACKEND, LABEL_MODE, LABEL_MODEL, LABEL_REPO, LABEL_ROLE,
+    LLM_URL, NAME_PREFIX,
+)
 from .podman import Runner, agent_run_cmd, build_cmd, llm_run_cmd, pod_create_cmd, pull_cmd, shell_run_cmd
 from .repo import Include, RepoInfo
 
@@ -130,6 +133,12 @@ class AgentSession:
         self.agent_name = f"{self.pod}-agent"
         self.config_dir: Path | None = None
         self.pod_created = False
+        self.meta = {
+            LABEL_AGENT: self.agent.name,
+            LABEL_MODEL: self.model.name,
+            LABEL_BACKEND: self.backend,
+            LABEL_MODE: self.mode,
+        }
 
     def _check(self, args: list[str], what: str) -> None:
         result = self.runner.run(args)
@@ -169,12 +178,12 @@ class AgentSession:
             self.sleep(2)
 
     def start(self) -> None:
-        self._check(pod_create_cmd(self.pod, self.repo.path, self.session_id), "creating the pod")
+        self._check(pod_create_cmd(self.pod, self.repo.path, self.session_id, self.meta), "creating the pod")
         self.pod_created = True
         self._check(llm_run_cmd(
             pod=self.pod, name=self.llm_name, image=self.cfg.llm.image_for(self.backend),
             model=self.model, llm=self.cfg.llm, backend=self.backend,
-            repo=self.repo.path, session=self.session_id, relabel=self.relabel,
+            repo=self.repo.path, session=self.session_id, relabel=self.relabel, meta=self.meta,
         ), "starting llama-server")
         self.wait_ready()
 
@@ -209,7 +218,7 @@ class AgentSession:
                 pod=self.pod, name=self.agent_name, image=self.settings.image, repo=self.repo,
                 config_dir=self.config_dir, volume=self.agent.volume_name(), env=env,
                 command=launch.command, container=self.cfg.container,
-                session=self.session_id, relabel=self.relabel, includes=self.includes,
+                session=self.session_id, relabel=self.relabel, includes=self.includes, meta=self.meta,
             ))
         finally:
             self.cleanup()

@@ -70,6 +70,7 @@ oap run my-repo -- --some-agent-option
 oap run my-repo --include /tmp/skeleton.txt   # read-only at /mnt/include/skeleton.txt
 oap shell my-repo            # bash with Python and pytest, no LLM, no network
 oap logs                     # follow the llama-server log of the running session
+oap status                   # running sessions: model, model file, backend, CPU and memory
 oap check my-repo            # prerequisites only, starts nothing
 oap list                     # model and agent profiles
 ```

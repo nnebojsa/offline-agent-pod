@@ -1,4 +1,4 @@
-"""Command line interface: oap init | build | run | shell | check | logs | list | version."""
+"""Command line interface: oap init | build | run | shell | check | logs | status | list | version."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, host, output
+from . import __version__, host, output, status
 from .agents import get_agent
 from .config import BACKENDS, BUILTIN_AGENTS, Config, ConfigError, default_config_path, load_config, select_agent, select_model
 from .podman import Runner
@@ -61,6 +61,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("repo", nargs="?", help="repository of the session (default: the only running session)")
     p.add_argument("--no-follow", action="store_true", help="print the log and exit")
     p.add_argument("--tail", type=int, metavar="N", help="show only the last N lines")
+
+    p = sub.add_parser("status", help="show running sessions: model, model file, backend, resource usage")
+    p.add_argument("repo", nargs="?", help="only the session of this repository")
 
     sub.add_parser("list", help="show model and agent profiles")
     sub.add_parser("version", help="show the version")
@@ -212,6 +215,18 @@ class App:
         # Ctrl-C ends "podman logs -f" on purpose
         return 0 if rc in (130, -signal.SIGINT) else rc
 
+    def cmd_status(self, args: argparse.Namespace, cfg: Config) -> int:
+        repo = resolve_repo_path(args.repo, cfg.repo_base, self.cwd).resolve() if args.repo else None
+        sessions = status.collect(self.runner, repo)
+        if not sessions:
+            output.info(f"no running session{f' for {repo}' if repo else ''}")
+            return 0
+        for i, session in enumerate(sessions):
+            if i:
+                print()
+            print("\n".join(status.render(session)))
+        return 0
+
     def cmd_list(self, cfg: Config) -> int:
         print(f"configuration: {cfg.source or 'built-in defaults (no file)'}")
         print("models:")
@@ -245,6 +260,8 @@ class App:
                 return self.cmd_list(cfg)
             if args.command == "logs":
                 return self.cmd_logs(args, cfg)
+            if args.command == "status":
+                return self.cmd_status(args, cfg)
             if args.command == "build":
                 return self.cmd_build(args, cfg)
             if args.command == "check":

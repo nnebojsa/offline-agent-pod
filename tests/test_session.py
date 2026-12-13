@@ -227,3 +227,16 @@ def test_find_llm_containers(runner, tmp_path):
     args = runner.run.call_args.args[0]
     assert args[-2:] == ["--format", "{{.Names}}"]
     assert f"label=io.offline-agent-pod.repo={tmp_path}" in args
+
+
+def test_metadata_labels_on_pod_llm_and_agent(cfg, info, runner, tmp_path):
+    fake = FakePodman()
+    runner.run.side_effect = fake
+    make_session(cfg, info, runner, tmp_path).run()
+    expected = {"io.offline-agent-pod.agent=little-coder", "io.offline-agent-pod.model=m1",
+                "io.offline-agent-pod.backend=cpu", "io.offline-agent-pod.mode=auto"}
+    pod_create = next(c for c in fake.calls if c[:2] == ["pod", "create"])
+    llm_run = next(c for c in fake.calls if c[:2] == ["run", "-d"])
+    agent_run = runner.interactive.call_args.args[0]
+    for cmd in (pod_create, llm_run, agent_run):
+        assert expected <= {cmd[i + 1] for i, v in enumerate(cmd) if v == "--label"}

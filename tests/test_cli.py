@@ -261,3 +261,16 @@ def test_run_with_opencode(app, conf):
 def test_run_with_opencode_rejects_little_coder_mode(app, conf, capsys):
     assert app.main(["--config", str(conf), "run", "--agent", "opencode", "--mode", "accept-all"]) == 1
     assert "not supported by opencode" in capsys.readouterr().err
+
+
+def test_status_lists_sessions(app, conf, capsys):
+    from test_status import fake_podman
+    app.runner.run.side_effect = fake_podman()
+    assert app.main(["--config", str(conf), "status"]) == 0
+    assert "served as qwen3.5-9b" in capsys.readouterr().out
+
+
+def test_status_without_sessions(app, conf, capsys):
+    app.runner.run.side_effect = lambda args, **_: completed(out="[]")
+    assert app.main(["--config", str(conf), "status", "project"]) == 0
+    assert "no running session for" in capsys.readouterr().out
