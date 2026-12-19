@@ -245,7 +245,7 @@ def test_logs_ctrl_c_is_not_an_error(app, conf, rc, expected):
 def test_build_all_agents(app, conf):
     with patch("offline_agent_pod.cli.build_images") as build:
         assert app.main(["--config", str(conf), "build", "--all", "--no-pull"]) == 0
-    assert [a.name for a, _ in build.call_args.args[3]] == ["aider", "little-coder", "opencode"]
+    assert [a.name for a, _ in build.call_args.args[3]] == ["aider", "cline", "little-coder", "opencode"]
     assert build.call_args.kwargs == {"pull": False}
 
 
@@ -275,6 +275,15 @@ def test_run_with_aider(app, conf):
 def test_run_with_aider_rejects_little_coder_mode(app, conf, capsys):
     assert app.main(["--config", str(conf), "run", "--agent", "aider", "--mode", "accept-all"]) == 1
     assert "not supported by aider" in capsys.readouterr().err
+
+
+def test_run_with_cline(app, conf):
+    with patch("offline_agent_pod.cli.AgentSession") as session_cls, patch("offline_agent_pod.cli.signal.signal"):
+        session_cls.return_value.run.return_value = 0
+        assert app.main(["--config", str(conf), "run", "--agent", "cline"]) == 0
+    kwargs = session_cls.call_args.kwargs
+    assert kwargs["agent"].name == "cline"
+    assert kwargs["mode"] == "auto"
 
 
 def test_status_lists_sessions(app, conf, capsys):

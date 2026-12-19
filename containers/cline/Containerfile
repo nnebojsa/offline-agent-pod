@@ -1,0 +1,25 @@
+# Cline CLI (https://cline.bot, npm package cline) on the base image.
+#
+# Build arguments:
+#   BASE_IMAGE     base image built from containers/base
+#   CLINE_VERSION  npm version, "latest" or e.g. "3.0.46"
+
+ARG BASE_IMAGE=localhost/offline-agent-pod/base:latest
+FROM ${BASE_IMAGE}
+
+ARG CLINE_VERSION=latest
+
+LABEL io.offline-agent-pod.image="cline"
+
+RUN npm install -g --cache /tmp/npm-cache "cline@${CLINE_VERSION}" \
+ && rm -rf /tmp/npm-cache \
+ && HOME=/tmp/cline-home cline --version \
+ && rm -rf /tmp/cline-home
+
+COPY oap-cline /usr/local/bin/oap-cline
+RUN chmod 0755 /usr/local/bin/oap-cline
+
+ENV CLINE_TELEMETRY_DISABLED=1 \
+    DO_NOT_TRACK=1
+
+CMD ["oap-cline"]

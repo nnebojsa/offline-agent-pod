@@ -221,7 +221,38 @@ class Aider(Agent):
         return AgentLaunch(files=files, env=env, command=command)
 
 
-AGENTS: dict[str, Agent] = {a.name: a for a in (LittleCoder(), OpenCode(), Aider())}
+class Cline(Agent):
+    """Cline CLI (npm package cline).
+
+    The image's wrapper (oap-cline) registers llama-server as OpenAI-compatible
+    provider with "cline auth" in a fresh configuration directory per session.
+    """
+
+    name = "cline"
+    context_dir = "cline"
+    version_build_arg = "CLINE_VERSION"
+
+    # Configuration, sessions and trust list in the tmpfs, not in the shared home volume
+    CONFIG_DIR = "/tmp/cline"
+
+    def launch(self, model: ModelProfile, settings: AgentSettings, mode: str,
+               extra_args: list[str]) -> AgentLaunch:
+        env = {
+            "HOME": AGENT_HOME,
+            "CLINE_DIR": self.CONFIG_DIR,
+            # The pod is the trust boundary; the trust list starts empty every session
+            "CLINE_TRUST_WORKSPACE": "1",
+            "CLINE_TELEMETRY_DISABLED": "1",
+            "DO_NOT_TRACK": "1",
+            "OAP_CLINE_BASE_URL": f"{LLM_URL}/v1",
+            "OAP_CLINE_MODEL": model.alias,
+        }
+        approve = "true" if mode == "auto" else "false"
+        command = ["oap-cline", "--auto-approve", approve, *settings.extra_args, *extra_args]
+        return AgentLaunch(files={}, env=env, command=command)
+
+
+AGENTS: dict[str, Agent] = {a.name: a for a in (LittleCoder(), OpenCode(), Aider(), Cline())}
 
 
 def get_agent(name: str) -> Agent:

@@ -1,9 +1,11 @@
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from offline_agent_pod.agents import AGENTS, Aider, LittleCoder, OpenCode, get_agent
+from offline_agent_pod.agents import AGENTS, Aider, Cline, LittleCoder, OpenCode, get_agent
 from offline_agent_pod.config import AgentSettings, ModelProfile
 from offline_agent_pod.constants import AGENT_CONFIG_DIR, LLM_URL
 
@@ -20,7 +22,8 @@ def settings():
 
 
 def test_registry():
-    assert set(AGENTS) == {"little-coder", "opencode", "aider"}
+    assert set(AGENTS) == {"little-coder", "opencode", "aider", "cline"}
+    assert isinstance(get_agent("cline"), Cline)
     assert isinstance(get_agent("opencode"), OpenCode)
     assert isinstance(get_agent("aider"), Aider)
     assert isinstance(get_agent("little-coder"), LittleCoder)
@@ -158,6 +161,68 @@ def test_aider_build_args_and_volume():
     settings = AgentSettings(name="aider", image="img", version="0.86.2")
     assert Aider().build_args(settings) == {"AIDER_VERSION": "0.86.2"}
     assert Aider().volume_name() == "oap-aider-home"
+
+
+# Cline
+
+CLINE_WRAPPER = Path(__file__).resolve().parents[1] / "containers" / "cline" / "oap-cline"
+
+
+@pytest.mark.parametrize("mode, approve", [("auto", "true"), ("manual", "false")])
+def test_cline_launch(model, mode, approve):
+    settings = AgentSettings(name="cline", image="img", version="3.0.46", extra_args=["--plan"])
+    launch = Cline().launch(model, settings, mode, ["--y"])
+    assert launch.files == {}
+    assert launch.command == ["oap-cline", "--auto-approve", approve, "--plan", "--y"]
+    assert launch.env["OAP_CLINE_BASE_URL"] == f"{LLM_URL}/v1"
+    assert launch.env["OAP_CLINE_MODEL"] == "qwen-x"
+    assert launch.env["CLINE_DIR"].startswith("/tmp/")
+    for key in ("CLINE_TRUST_WORKSPACE", "CLINE_TELEMETRY_DISABLED", "DO_NOT_TRACK"):
+        assert launch.env[key] == "1"
+
+
+def test_cline_build_args_and_volume():
+    settings = AgentSettings(name="cline", image="img", version="3.0.46")
+    assert Cline().build_args(settings) == {"CLINE_VERSION": "3.0.46"}
+    assert Cline().volume_name() == "oap-cline-home"
+
+
+def _fake_cline(tmp_path, auth_rc=0):
+    """Executable 'cline' that records its arguments, one call per line."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "cline"
+    script.write_text(
+        "#!/bin/sh\n"
+        f'echo "$*" >> "{tmp_path}/calls"\n'
+        f'if [ "$1" = "auth" ]; then echo "auth output"; exit {auth_rc}; fi\n',
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    return bin_dir
+
+
+def _run_wrapper(tmp_path, bin_dir, model):
+    launch = Cline().launch(model, AgentSettings(name="cline", image="img"), "manual", [])
+    env = {**launch.env, "CLINE_DIR": str(tmp_path / "cfg"),
+           "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
+    return subprocess.run(["sh", str(CLINE_WRAPPER), *launch.command[1:]], env=env,
+                          capture_output=True, text=True, timeout=30)
+
+
+def test_cline_wrapper_registers_provider_then_starts(tmp_path, model):
+    result = _run_wrapper(tmp_path, _fake_cline(tmp_path), model)
+    assert result.returncode == 0, result.stderr
+    calls = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
+    assert calls == [f"auth --provider openai --apikey noop --baseurl {LLM_URL}/v1 --modelid qwen-x", "--auto-approve false"]
+    assert (tmp_path / "cfg").is_dir()
+
+
+def test_cline_wrapper_stops_when_auth_fails(tmp_path, model):
+    result = _run_wrapper(tmp_path, _fake_cline(tmp_path, auth_rc=3), model)
+    assert result.returncode == 1
+    assert "cline auth failed" in result.stderr and "auth output" in result.stderr
+    assert len((tmp_path / "calls").read_text(encoding="utf-8").splitlines()) == 1
 
 
 def test_every_agent_has_a_containerfile():

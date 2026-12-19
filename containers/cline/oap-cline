@@ -1,0 +1,18 @@
+#!/bin/sh
+# Registers llama-server as OpenAI-compatible provider in the configuration
+# directory of this session (CLINE_DIR, tmpfs), then starts Cline.
+set -eu
+
+: "${CLINE_DIR:?CLINE_DIR is not set}"
+: "${OAP_CLINE_BASE_URL:?OAP_CLINE_BASE_URL is not set}"
+: "${OAP_CLINE_MODEL:?OAP_CLINE_MODEL is not set}"
+
+mkdir -p "$CLINE_DIR"
+if ! out=$(cline auth --provider openai --apikey noop \
+        --baseurl "$OAP_CLINE_BASE_URL" --modelid "$OAP_CLINE_MODEL" 2>&1); then
+    echo "ERROR: cline auth failed:" >&2
+    echo "$out" >&2
+    exit 1
+fi
+
+exec cline "$@"
