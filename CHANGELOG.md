@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Agent profile `aider` (PyPI package `aider-chat`, own virtual environment
+  in the image): llama-server as OpenAI-compatible provider, model settings
+  and context size generated from the model profile, no commits and no
+  `.gitignore` changes, update check and analytics disabled, histories in
+  the container's tmpfs; permission modes `auto` (`--yes-always`) and
+  `manual`.
 - `oap status [REPO]` shows each running session: repository, agent and
   mode, model profile and the model name served by llama-server, model file
   and chat template on the host, backend, CPU and memory of both containers.

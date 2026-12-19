@@ -81,6 +81,7 @@ Agents (`--agent NAME`, build with `oap build --agent NAME` or `--all`):
 |---|---|
 | `little-coder` | `auto` (default), `manual`, `accept-all` |
 | `opencode` | `auto` (default, everything allowed), `manual` (asks before edits and shell commands) |
+| `aider` | `auto` (default, confirms everything), `manual` (aider asks as usual) |
 
 ## Configuration
 

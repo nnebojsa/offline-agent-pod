@@ -85,6 +85,7 @@ Agenten (`--agent NAME`, bauen mit `oap build --agent NAME` oder `--all`):
 |---|---|
 | `little-coder` | `auto` (Standard), `manual`, `accept-all` |
 | `opencode` | `auto` (Standard, alles erlaubt), `manual` (Rückfrage vor Änderungen und Shell-Befehlen) |
+| `aider` | `auto` (Standard, bestätigt alles selbst), `manual` (aider fragt wie gewohnt nach) |
 
 ## Konfiguration
 
