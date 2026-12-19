@@ -141,7 +141,87 @@ class OpenCode(Agent):
         return AgentLaunch(files={"opencode.json": self.config_json(model, mode)}, env=env, command=command)
 
 
-AGENTS: dict[str, Agent] = {a.name: a for a in (LittleCoder(), OpenCode())}
+class Aider(Agent):
+    """aider (PyPI package aider-chat) with llama-server as OpenAI-compatible provider.
+
+    Every setting is passed as a command line switch, which takes precedence
+    over .aider.conf.yml and .env files found in the repository.
+    """
+
+    name = "aider"
+    context_dir = "aider"
+    version_build_arg = "AIDER_VERSION"
+
+    SETTINGS_FILE = "aider.model.settings.yml"
+    METADATA_FILE = "aider.model.metadata.json"
+    # At least the default llm.request_timeout: long answers on the CPU
+    REQUEST_TIMEOUT = 7200
+
+    @staticmethod
+    def model_name(model: ModelProfile) -> str:
+        return f"openai/{model.alias}"
+
+    def settings_yaml(self, model: ModelProfile) -> str:
+        # JSON is valid YAML, so no YAML library is needed.
+        # Without use_temperature aider sends no temperature and the sampling
+        # arguments of the model profile apply.
+        entry: dict[str, object] = {
+            "name": self.model_name(model),
+            "use_repo_map": True,
+            "use_temperature": False,
+            "extra_params": {"max_tokens": model.max_tokens},
+        }
+        if model.reasoning:
+            entry["reasoning_tag"] = "think"
+        return json.dumps([entry], indent=2) + "\n"
+
+    def metadata_json(self, model: ModelProfile) -> str:
+        data = {
+            self.model_name(model): {
+                "max_tokens": model.max_tokens,
+                "max_input_tokens": model.ctx,
+                "max_output_tokens": model.max_tokens,
+                "input_cost_per_token": 0,
+                "output_cost_per_token": 0,
+                "litellm_provider": "openai",
+                "mode": "chat",
+            }
+        }
+        return json.dumps(data, indent=2) + "\n"
+
+    def launch(self, model: ModelProfile, settings: AgentSettings, mode: str,
+               extra_args: list[str]) -> AgentLaunch:
+        env = {
+            "HOME": AGENT_HOME,
+            # litellm would otherwise try to download its model price list
+            "LITELLM_LOCAL_MODEL_COST_MAP": "True",
+        }
+        command = [
+            "aider",
+            "--model", self.model_name(model),
+            "--openai-api-base", f"{LLM_URL}/v1",
+            "--openai-api-key", "noop",
+            "--model-settings-file", f"{AGENT_CONFIG_DIR}/{self.SETTINGS_FILE}",
+            "--model-metadata-file", f"{AGENT_CONFIG_DIR}/{self.METADATA_FILE}",
+            "--timeout", str(self.REQUEST_TIMEOUT),
+            # .git is read-only: no commits and no changes to .gitignore
+            "--no-auto-commits", "--no-dirty-commits", "--no-gitignore",
+            "--no-check-update", "--no-show-release-notes", "--no-analytics", "--no-detect-urls",
+            # Histories in the tmpfs, neither in the repository nor in the shared home volume
+            "--input-history-file", "/tmp/aider.input.history",
+            "--chat-history-file", "/tmp/aider.chat.history.md",
+        ]
+        if mode == "auto":
+            command.append("--yes-always")
+        command += [*settings.extra_args, *extra_args]
+        files = {
+            self.SETTINGS_FILE: self.settings_yaml(model),
+            self.METADATA_FILE: self.metadata_json(model),
+        }
+        return AgentLaunch(files=files, env=env, command=command)
+
+
+AGENTS: dict[str, Agent] = {a.name: a for a in (LittleCoder(), OpenCode(), Aider())}
 
 
 def get_agent(name: str) -> Agent:

@@ -36,7 +36,7 @@ def test_explicit_missing_file_is_an_error(tmp_path):
 def test_example_file_is_valid():
     cfg = load_config(PROJECT_ROOT / "config.example.toml")
     assert set(cfg.models) == {"qwen35", "coder30b"}
-    assert set(cfg.agents) == {"little-coder", "opencode"}
+    assert set(cfg.agents) == {"little-coder", "opencode", "aider"}
     assert cfg.model == "qwen35"
     assert cfg.models["qwen35"].file == Path.home() / "models" / "Qwen3.5-9B-UD-Q4_K_XL.gguf"
     assert cfg.models["coder30b"].args[:4] == ["-ctk", "q8_0", "-ctv", "q8_0"]
@@ -141,6 +141,14 @@ def test_select_agent():
     assert select_agent(cfg, None).name == "little-coder"
     with pytest.raises(ConfigError, match="unknown agent 'x'"):
         select_agent(cfg, "x")
+
+
+def test_aider_modes():
+    assert parse_config({}).agents["aider"].permission_mode == "auto"
+    cfg = parse_config({"agents": {"aider": {"permission_mode": "manual", "version": "0.86.2"}}})
+    assert (cfg.agents["aider"].permission_mode, cfg.agents["aider"].version) == ("manual", "0.86.2")
+    assert any("agents.aider.permission_mode" in m
+               for m in errors_of({"agents": {"aider": {"permission_mode": "accept-all"}}}))
 
 
 def test_opencode_modes():

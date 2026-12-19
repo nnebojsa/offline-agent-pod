@@ -1,0 +1,30 @@
+# aider (https://aider.chat, PyPI package aider-chat) on the base image.
+#
+# Build arguments:
+#   BASE_IMAGE     base image built from containers/base
+#   AIDER_VERSION  PyPI version, "latest" or e.g. "0.86.2"
+
+ARG BASE_IMAGE=localhost/offline-agent-pod/base:latest
+FROM ${BASE_IMAGE}
+
+ARG AIDER_VERSION=latest
+
+LABEL io.offline-agent-pod.image="aider"
+
+# aider-chat 0.86 does not install on Python 3.13 or newer
+RUN python3 -c 'import sys; sys.exit(0 if sys.version_info < (3, 13) else \
+  "aider-chat requires Python 3.12 or older: set container.python_version = \"3.12\"")'
+
+# Own virtual environment, so the packages of aider do not mix with the
+# packages pytest sees for the repository. PIP_NO_INDEX is set by the base image.
+RUN python3 -m venv /opt/aider \
+ && if [ "${AIDER_VERSION}" = "latest" ]; then spec="aider-chat"; else spec="aider-chat==${AIDER_VERSION}"; fi \
+ && env -u PIP_NO_INDEX /opt/aider/bin/pip install --no-cache-dir "${spec}" \
+ && ln -s /opt/aider/bin/aider /usr/local/bin/aider \
+ && HOME=/tmp/aider-home aider --version \
+ && rm -rf /tmp/aider-home
+
+# litellm reads its model price list from the package instead of the network
+ENV LITELLM_LOCAL_MODEL_COST_MAP=True
+
+CMD ["aider"]
