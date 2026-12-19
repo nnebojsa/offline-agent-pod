@@ -37,6 +37,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Clearer error when the selected repository is `general.repo_base` itself;
   the message shows the corrected setting.
 
+### Fixed
+
+- OpenCode image: the models.dev catalog was rejected with HTTP 403 because
+  of the default Python User-Agent. The download (`fetch_catalog.py`) now
+  sends its own User-Agent, checks that the answer is JSON and prints a
+  one-line warning instead of a traceback before falling back to an empty
+  catalog.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added
