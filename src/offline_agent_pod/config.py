@@ -33,6 +33,10 @@ BUILTIN_AGENTS: dict[str, dict[str, Any]] = {
         "modes": ("auto", "manual"),
         "default_mode": "auto",
     },
+    "cline": {
+        "modes": ("auto", "manual"),
+        "default_mode": "auto",
+    },
 }
 
 _ALIAS_RE = re.compile(r"^[A-Za-z0-9._:-]+$")

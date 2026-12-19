@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Agent profile `cline` (Cline CLI, npm package `cline`): the wrapper
+  `oap-cline` registers llama-server as OpenAI-compatible provider with
+  `cline auth` in a configuration directory in the container's tmpfs,
+  telemetry disabled; permission modes `auto` (`--auto-approve true`) and
+  `manual` (`--auto-approve false`).
 - Agent profile `aider` (PyPI package `aider-chat`, own virtual environment
   in the image): llama-server as OpenAI-compatible provider, model settings
   and context size generated from the model profile, no commits and no

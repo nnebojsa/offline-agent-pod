@@ -135,6 +135,8 @@ args = [
 #                                  "manual" (asks before edits and shell commands)
 #                    aider:        "auto" (default, confirms everything),
 #                                  "manual" (aider asks as usual)
+#                    cline:        "auto" (default, tools auto-approved),
+#                                  "manual" (asks before each tool call)
 #   bash_allow      little-coder only: extra allowed command prefixes,
 #                    comma separated, e.g. "pytest ,python -m pytest "
 #   extra_args       additional arguments for the agent command
@@ -160,6 +162,13 @@ extra_args = []
 # The edit format follows aider's default for unknown models ("whole");
 # capable models are faster with extra_args = ["--edit-format", "diff"].
 image = "localhost/offline-agent-pod/aider:latest"
+version = "latest"
+permission_mode = "auto"
+extra_args = []
+
+[agents.cline]
+# Plan mode for a session: oap run REPO --agent cline -- --plan
+image = "localhost/offline-agent-pod/cline:latest"
 version = "latest"
 permission_mode = "auto"
 extra_args = []
