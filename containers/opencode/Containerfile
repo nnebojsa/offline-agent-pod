@@ -20,10 +20,10 @@ RUN npm install -g --cache /tmp/npm-cache "@opencode/cli@${OPENCODE_VERSION}" \
  && rm -rf /tmp/opencode-home
 
 # An empty catalog is enough for the local provider if the download fails
+COPY fetch_catalog.py /tmp/fetch_catalog.py
 RUN mkdir -p /opt/opencode \
- && (python3 -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" \
-        "${MODELS_DEV_URL}" /opt/opencode/models.json \
-     || echo '{}' > /opt/opencode/models.json)
+ && python3 /tmp/fetch_catalog.py "${MODELS_DEV_URL}" /opt/opencode/models.json \
+ && rm /tmp/fetch_catalog.py
 
 COPY oap-opencode /usr/local/bin/oap-opencode
 RUN chmod 0755 /usr/local/bin/oap-opencode
